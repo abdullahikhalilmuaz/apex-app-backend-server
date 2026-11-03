@@ -35,6 +35,9 @@ const examRoutes = require("./routes/examRoutes");
 const dashboardRoutes = require("./routes/dashboardRoutes");
 const messagingRoutes = require("./routes/messagingRoutes");
 const notificationRoutes = require("./routes/notificationRoutes");
+const emergencyRoutes = require("./routes/emergencyRoutes");
+const diagramExamRoutes = require("./routes/diagramExamRoutes");
+const publicPaperRoutes = require("./routes/publicPaperRoutes");
 
 app.use("/api/app/students", studentRoutes);
 app.use("/api/app/attendance", attendanceRoutes);
@@ -45,6 +48,9 @@ app.use("/api/app/exams", examRoutes);
 app.use("/api/app/dashboard", dashboardRoutes);
 app.use("/api/app/messaging", messagingRoutes);
 app.use("/api/app/notifications", notificationRoutes);
+app.use("/api/app/emergency", emergencyRoutes);
+app.use("/api/app/diagram-exams", diagramExamRoutes);
+app.use("/api/app/public-papers", publicPaperRoutes);
 
 app.get("/", (req, res) => {
   res.json({ message: "App-Server running" });

@@ -1,14 +1,34 @@
 const Student = require("../models/Student");
 
-// Generate a stable admission number from student _id
+// 1. NEW: Function to find the highest number and add 1
+async function getNextAdmissionNumber() {
+  const year = new Date().getFullYear().toString().slice(-2); // e.g., "26"
+
+  // Find the student with the highest admission number for this year
+  const lastStudent = await Student.findOne({
+    admissionNumber: new RegExp(`^AGA/KT/${year}/`),
+  })
+    .sort({ admissionNumber: -1 })
+    .exec();
+
+  let nextNum = 1;
+
+  if (lastStudent && lastStudent.admissionNumber) {
+    const parts = lastStudent.admissionNumber.split("/");
+    const lastNumStr = parts[parts.length - 1];
+    const lastNumInt = parseInt(lastNumStr, 10);
+    if (!isNaN(lastNumInt)) {
+      nextNum = lastNumInt + 1;
+    }
+  }
+
+  return `AGA/KT/${year}/${String(nextNum).padStart(4, "0")}`;
+}
+
+// 2. Fallback for any old student who somehow missed the migration
 function ensureAdmissionNumber(student) {
   if (student.admissionNumber) return student.admissionNumber;
-  const hex = String(student._id).slice(-6);
-  const num = (parseInt(hex, 16) % 9000) + 1000;
-  const yy = String(
-    new Date(student.createdAt || Date.now()).getFullYear(),
-  ).slice(-2);
-  return `AGA/KT/${yy}/${num}`;
+  return `AGA/KT/26/PENDING`;
 }
 
 function attachAdmission(s) {
@@ -53,8 +73,10 @@ exports.createStudent = async (req, res) => {
       createdBy: req.user.id,
     });
 
-    await student.save();
-    student.admissionNumber = ensureAdmissionNumber(student);
+    // 3. NEW: Generate the sequential number BEFORE saving
+    student.admissionNumber = await getNextAdmissionNumber();
+
+    // 4. Save once
     await student.save();
 
     res.status(201).json({ message: "Student created", student });
