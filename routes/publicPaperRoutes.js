@@ -46,7 +46,7 @@ router.get("/students/:className", async (req, res) => {
 
 // ─── RESULTS ROUTES ────────────────────────────────────
 
-// 1. UPDATED: Fetch ALL students and merge with results (so nobody is missing)
+// 1. Fetch ALL students and merge with results (so nobody is missing)
 router.get("/results/:className", async (req, res) => {
   try {
     const { term, session } = req.query;
@@ -89,7 +89,7 @@ router.get("/results/:className", async (req, res) => {
   }
 });
 
-// 2. UPDATED: Fetch a single student's result (returns empty skeleton if none exists)
+// 2. Fetch a single student's result (returns empty skeleton if none exists)
 router.get("/results/student/:id", async (req, res) => {
   try {
     const { term, session } = req.query;
@@ -121,7 +121,7 @@ router.get("/results/student/:id", async (req, res) => {
   }
 });
 
-// 3. NEW: Public route to UPDATE a result and re-rank the class
+// 3. Public route to UPDATE a result and re-rank the class
 router.post("/results/update", async (req, res) => {
   try {
     const { studentId, class: className, term, session, subjects } = req.body;
@@ -158,17 +158,32 @@ router.post("/results/update", async (req, res) => {
       { upsert: true, new: true },
     );
 
-    // Recalculate positions for the entire class
+    // Recalculate positions for the entire class with Dense Ranking (1st, 1st, 2nd, 2nd, 3rd...)
     const allClassResults = await Result.find({
       class: className,
       term,
       session,
     }).sort({ totalScore: -1 });
 
+    let currentPosition = 1;
+    let previousScore = null;
+
     for (let i = 0; i < allClassResults.length; i++) {
-      allClassResults[i].position = i + 1;
-      allClassResults[i].outOf = allClassResults.length;
-      await allClassResults[i].save();
+      const currentResult = allClassResults[i];
+
+      // If the score is different from the previous student, increase the position by exactly 1
+      if (previousScore !== null && currentResult.totalScore !== previousScore) {
+        currentPosition++;
+      }
+      
+      // Assign the position (ties will keep the same position)
+      currentResult.position = currentPosition;
+      currentResult.outOf = allClassResults.length;
+      
+      // Save previous score for the next loop iteration
+      previousScore = currentResult.totalScore;
+      
+      await currentResult.save();
     }
 
     res.json({ message: "Result saved successfully", result: updated });
