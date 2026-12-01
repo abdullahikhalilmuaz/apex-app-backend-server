@@ -4,6 +4,7 @@ const router = express.Router();
 const ctrl = require("../models/publicPaperController");
 const Exam = require("../models/Exam");
 const Student = require("../models/Student");
+const Result = require("../models/Result");
 
 // Multer — memory storage, PDFs only, 20MB cap
 const upload = multer({
@@ -41,6 +42,139 @@ router.get("/students/:className", async (req, res) => {
     .select("firstName middleName lastName")
     .lean();
   res.json(students);
+});
+
+// ─── RESULTS ROUTES ────────────────────────────────────
+
+// 1. UPDATED: Fetch ALL students and merge with results (so nobody is missing)
+router.get("/results/:className", async (req, res) => {
+  try {
+    const { term, session } = req.query;
+    if (!term || !session)
+      return res.status(400).json({ error: "term and session required" });
+
+    // Get ALL active students in this class
+    const students = await Student.find({
+      class: req.params.className,
+      isActive: true,
+    }).sort({ firstName: 1 });
+
+    // Get all existing results for this class/term/session
+    const results = await Result.find({
+      class: req.params.className,
+      term: term,
+      session: session,
+    });
+
+    // Merge them together
+    const merged = students.map((student) => {
+      const result = results.find(
+        (r) => String(r.studentId) === String(student._id),
+      );
+      return result
+        ? { ...result.toObject(), studentId: student }
+        : {
+            studentId: student,
+            subjects: [],
+            totalScore: 0,
+            average: 0,
+            position: "-",
+            outOf: students.length,
+          };
+    });
+
+    res.json(merged);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 2. UPDATED: Fetch a single student's result (returns empty skeleton if none exists)
+router.get("/results/student/:id", async (req, res) => {
+  try {
+    const { term, session } = req.query;
+    if (!term || !session)
+      return res.status(400).json({ error: "term and session required" });
+
+    const result = await Result.findOne({
+      studentId: req.params.id,
+      term: term,
+      session: session,
+    }).populate("studentId", "firstName middleName lastName class");
+
+    if (!result) {
+      // Return empty skeleton so the edit page doesn't crash
+      return res.json({
+        studentId: req.params.id,
+        term,
+        session,
+        subjects: [],
+        totalScore: 0,
+        average: 0,
+        position: "-",
+      });
+    }
+
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 3. NEW: Public route to UPDATE a result and re-rank the class
+router.post("/results/update", async (req, res) => {
+  try {
+    const { studentId, class: className, term, session, subjects } = req.body;
+
+    // Calculate total and average
+    let totalScore = 0;
+    const computedSubjects = subjects.map((s) => {
+      const total = (s.ca1 || 0) + (s.ca2 || 0) + (s.ca3 || 0) + (s.exam || 0);
+      totalScore += total;
+      let grade = "F";
+      if (total >= 70) grade = "A";
+      else if (total >= 60) grade = "B";
+      else if (total >= 50) grade = "C";
+      else if (total >= 40) grade = "D";
+
+      return { ...s, total, grade };
+    });
+
+    const average =
+      computedSubjects.length > 0 ? totalScore / computedSubjects.length : 0;
+
+    // Save or update the result
+    const updated = await Result.findOneAndUpdate(
+      { studentId, term, session },
+      {
+        studentId,
+        class: className,
+        term,
+        session,
+        subjects: computedSubjects,
+        totalScore,
+        average: Math.round(average * 100) / 100,
+      },
+      { upsert: true, new: true },
+    );
+
+    // Recalculate positions for the entire class
+    const allClassResults = await Result.find({
+      class: className,
+      term,
+      session,
+    }).sort({ totalScore: -1 });
+
+    for (let i = 0; i < allClassResults.length; i++) {
+      allClassResults[i].position = i + 1;
+      allClassResults[i].outOf = allClassResults.length;
+      await allClassResults[i].save();
+    }
+
+    res.json({ message: "Result saved successfully", result: updated });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // ─── ADMIN (no auth, hidden by secret path) ────────────
