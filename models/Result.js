@@ -2,10 +2,10 @@ const mongoose = require("mongoose");
 
 const SubjectScoreSchema = new mongoose.Schema({
   subject: { type: String, required: true },
-  ca1: { type: Number, default: 0, min: 0, max: 10 },
-  ca2: { type: Number, default: 0, min: 0, max: 10 },
-  ca3: { type: Number, default: 0, min: 0, max: 10 },
-  exam: { type: Number, default: 0, min: 0, max: 70 },
+  ca1: { type: Number, default: 0, min: 0, max: 20 },
+  ca2: { type: Number, default: 0, min: 0, max: 20 },
+  ca3: { type: Number, default: 0, min: 0, max: 20 },
+  exam: { type: Number, default: 0, min: 0, max: 40 },
   total: { type: Number, default: 0 },
   grade: { type: String, default: "" },
   teacherRemark: { type: String, default: "" },
